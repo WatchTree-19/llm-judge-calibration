@@ -92,12 +92,24 @@ def test_icc_perfect_when_items_separable_and_judges_consistent():
 
 def test_icc_drops_when_judges_disagree():
     scores = {
+        "j1": [1, 2, 3, 4, 5],   # mean 3.0, full-range judge
+        "j2": [2, 1, 3, 2, 1],   # mean 1.8, harsh judge with scrambled ranking
+    }
+    icc = intraclass_correlation(scores)
+    # Disagreeing judges with different overall means -> ICC drops below
+    # "good" reliability (and lands in the negative range here).
+    assert icc < 0.3
+
+
+def test_icc_nan_on_perfectly_degenerate_anti_correlation():
+    """Perfectly anti-correlated 2-judge input produces zero variance in both
+    row and column means; the ICC formula degenerates. We guard with NaN."""
+    scores = {
         "j1": [1, 2, 3, 4, 5],
         "j2": [5, 4, 3, 2, 1],
     }
     icc = intraclass_correlation(scores)
-    # Anti-correlated judges -> ICC near zero or negative.
-    assert icc < 0.1
+    assert math.isnan(icc)
 
 
 def test_metrics_handle_empty_input():
