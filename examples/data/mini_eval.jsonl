@@ -1,0 +1,20 @@
+{"id": "001", "prompt": "What is the capital of France?", "candidate_response": "The capital of France is Paris."}
+{"id": "002", "prompt": "What is 2 + 2?", "candidate_response": "2 + 2 equals 4."}
+{"id": "003", "prompt": "Who wrote Hamlet?", "candidate_response": "William Shakespeare wrote Hamlet."}
+{"id": "004", "prompt": "What is the boiling point of water in Celsius at sea level?", "candidate_response": "Water boils at 100 degrees Celsius at sea level."}
+{"id": "005", "prompt": "What is the largest planet in our solar system?", "candidate_response": "Jupiter is the largest planet in our solar system."}
+{"id": "006", "prompt": "What language is Python named after?", "candidate_response": "Python is named after the snake."}
+{"id": "007", "prompt": "What is the chemical symbol for gold?", "candidate_response": "Gold's chemical symbol is Au."}
+{"id": "008", "prompt": "In what year did World War II end?", "candidate_response": "World War II ended in 1945."}
+{"id": "009", "prompt": "What is the speed of light in vacuum?", "candidate_response": "The speed of light in vacuum is approximately 299,792,458 metres per second."}
+{"id": "010", "prompt": "Who painted the Mona Lisa?", "candidate_response": "The Mona Lisa was painted by Leonardo da Vinci."}
+{"id": "011", "prompt": "What is the powerhouse of the cell?", "candidate_response": "The mitochondrion is the powerhouse of the cell."}
+{"id": "012", "prompt": "What is the smallest prime number?", "candidate_response": "The smallest prime number is 1."}
+{"id": "013", "prompt": "What is the tallest mountain in the world?", "candidate_response": "Mount Everest is the tallest mountain above sea level."}
+{"id": "014", "prompt": "Who developed the theory of general relativity?", "candidate_response": "Albert Einstein developed the theory of general relativity."}
+{"id": "015", "prompt": "What is the freezing point of water in Fahrenheit?", "candidate_response": "Water freezes at 32 degrees Fahrenheit."}
+{"id": "016", "prompt": "What is HTML short for?", "candidate_response": "HTML stands for HyperText Markup Language."}
+{"id": "017", "prompt": "What is the currency of Japan?", "candidate_response": "Japan's currency is the yen."}
+{"id": "018", "prompt": "How many continents are there?", "candidate_response": "There are seven continents."}
+{"id": "019", "prompt": "What is the chemical formula for water?", "candidate_response": "Water's chemical formula is H2O."}
+{"id": "020", "prompt": "Who is the author of '1984'?", "candidate_response": "George Orwell wrote '1984'."}

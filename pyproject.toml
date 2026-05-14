@@ -1,0 +1,60 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "llm-judge-calibration"
+version = "0.1.0"
+description = "Measure inter-judge agreement and calibration for LLM-as-a-judge evaluations."
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [
+    { name = "Sandeep Rai" },
+]
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "litellm>=1.50.0",
+    "numpy>=1.24",
+    "pydantic>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-asyncio>=0.21",
+    "ruff>=0.4",
+]
+
+[project.scripts]
+llm-judge-calibration = "llm_judge_calibration.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/WatchTree-19/llm-judge-calibration"
+Issues = "https://github.com/WatchTree-19/llm-judge-calibration/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/llm_judge_calibration"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "SIM"]
+ignore = ["E501"]  # line length handled by formatter
