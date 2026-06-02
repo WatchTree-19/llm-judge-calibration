@@ -1,36 +1,49 @@
 # llm-judge-calibration
 
-Measure how much your LLM judges actually agree.
+measure how much your llm judges actually agree.
 
-When you use LLM-as-a-judge for evals, the silent failure mode is that your judges disagree with each other and you do not notice. The headline score still moves; the underlying signal is noise. This library runs N judge models on the same items, computes inter-judge agreement, and surfaces where the calibration breaks down.
+when you use llm-as-a-judge for evals, the quiet failure mode is that your judges disagree with each other and nobody notices. the headline score still moves run to run, but the signal underneath is noise. this library runs N judge models on the same items, computes inter-judge agreement, and points at the items where the agreement breaks down.
 
-## What it does
+## why inter-judge agreement matters for evals
 
-Given a benchmark of `(prompt, candidate_response)` pairs and a set of judge models:
+llm-as-judge is the default pattern for grading open-ended output: rag answers, code review, reasoning traces, anything without a clean string-match. the problem is that a single judge gives you a number with no error bar. you cannot tell a real quality change from the judge being moody, and you cannot tell whether two judges that produce the same average are actually making the same decisions item by item.
 
-1. Runs each judge on each item, producing a score per `(item, judge)` pair.
-2. Computes agreement across judges using Cohen's kappa, Krippendorff's alpha, intraclass correlation, and pairwise percentage agreement.
-3. Surfaces per-item disagreement so you can audit individual cases.
-4. Reports per-judge bias (mean score offset) and per-judge variance.
+two failures show up constantly:
 
-The output is one JSON report per run plus a printable summary.
+- one bad judge drags the score. average four judges, have one that is systematically harsh on a class of answers, and the headline metric is just wrong in a direction you cannot see.
+- judges agree on the average but not per item. the mean looks fine while individual verdicts are close to random. that average is useless for ranking two systems, which is the thing evals exist to do.
 
-## Why it exists
+agreement statistics are how you catch both. they are standard in any field that has leaned on human raters for decades (medicine, content moderation, linguistics), and judge models are just raters with an api. this library brings that toolkit to the eval loop. it does not try to crown a correct judge. it surfaces the disagreement and leaves the call to you.
 
-LLM-as-judge is the default eval pattern for open-ended outputs (RAG quality, code review, reasoning traces). Two failures are common:
+## what it does
 
-- **One bad judge drags the score**. If you average four judges and one is systematically harsh on a class of answers, the headline metric is a lie.
-- **Judges agree at the population level but disagree per item**. Average looks fine; individual decisions are random. Useless for ranking.
+given a benchmark of `(prompt, candidate_response)` pairs and a set of judge models:
 
-This library makes both visible. It does not try to pick a "correct" judge. It surfaces the disagreement so you can decide what to do.
+1. runs each judge on each item, producing a score per `(item, judge)` pair.
+2. computes agreement across judges, then reports per-judge bias (mean offset) and per-judge variance.
+3. ranks the items by disagreement so you can audit the worst cases by hand.
 
-## Install
+output is one json report per run plus a printable summary.
+
+## the metrics
+
+five agreement numbers, each answering a different question:
+
+- cohen's kappa (pairwise mean). chance-corrected agreement between two judges, averaged over every judge pair. catches "they agree, but only as often as random guessing would predict."
+- krippendorff's alpha (ordinal). single agreement coefficient across all judges at once, ordinal by default so a 4-vs-5 disagreement counts less than a 1-vs-5. handles a missing score here and there without falling over.
+- fleiss' kappa. the multi-rater generalisation of cohen's, treating categories as nominal. when your judges return scores from a small fixed set (1..5, pass/fail, A/B/C) and you want a single chance-corrected number across all of them, fleiss is the literature-standard answer.
+- intraclass correlation, ICC(2,k). reliability of the averaged judge score, treating your judges as a sample of all possible judges. this is the number that tells you whether the panel average is trustworthy even when individual judges are shaky.
+- exact-match agreement. plain fraction of items where every judge gave the identical score. no correction, no weighting, just a blunt floor.
+
+the spread between these is the point. high icc with near-zero kappa means the average is stable but no single judge is reliable, which is a very different situation from all five being individually solid.
+
+## install
 
 ```bash
 pip install llm-judge-calibration
 ```
 
-Or from source:
+from source:
 
 ```bash
 git clone https://github.com/WatchTree-19/llm-judge-calibration
@@ -38,97 +51,82 @@ cd llm-judge-calibration
 pip install -e .
 ```
 
-## Quick start
+## usage
+
+five lines from benchmark to report:
 
 ```python
 from llm_judge_calibration import Benchmark, JudgeConfig, JudgeRunner, CalibrationReport
 
 bench = Benchmark.from_jsonl("examples/data/mini_eval.jsonl")
-
-judges = [
-    JudgeConfig(model="gpt-4o-mini", scale=(1, 5)),
-    JudgeConfig(model="claude-3-5-sonnet-20240620", scale=(1, 5)),
-    JudgeConfig(model="gpt-4o", scale=(1, 5)),
-]
-
-runner = JudgeRunner(bench=bench, judges=judges, rubric="rate the response from 1 to 5 on factual accuracy")
-scores = runner.run()  # async under the hood; uses litellm for provider unification
-
-report = CalibrationReport.from_scores(scores)
-report.print_summary()
-report.to_json("out/report.json")
+judges = [JudgeConfig(model="gpt-4o-mini"), JudgeConfig(model="gpt-4o"), JudgeConfig(model="claude-3-5-sonnet-20240620")]
+scores = JudgeRunner(bench=bench, judges=judges, rubric="rate factual accuracy 1 to 5").run()
+CalibrationReport.from_scores(scores).print_summary()
 ```
 
-Or via CLI:
+or from the cli:
 
 ```bash
 llm-judge-calibration run \
     --bench examples/data/mini_eval.jsonl \
-    --judge gpt-4o-mini --judge claude-3-5-sonnet-20240620 --judge gpt-4o \
+    --judge gpt-4o-mini --judge gpt-4o --judge claude-3-5-sonnet-20240620 \
     --rubric "rate the response from 1 to 5 on factual accuracy" \
     --out report.json
 ```
 
-## What the report tells you
+set the provider env vars (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and so on) before running. judge calls go through litellm, so anything litellm supports works: openai, anthropic, cohere, mistral, together, groq, local vllm endpoints.
+
+## results on a public dataset
+
+running the live llm judges needs api keys, so to show the agreement layer on real data with numbers you can reproduce exactly, here it is on `irr::anxiety`, a standard public inter-rater dataset (3 raters scoring 20 subjects on a 1 to 6 ordinal scale). the raters map onto judges and the subjects onto items with no change to the code:
 
 ```text
 ======================================================================
 calibration report
 ======================================================================
-n items   : 30
+n items   : 20
 n judges  : 3
-rubric    : rate the response from 1 to 5 on factual accuracy
+rubric    : irr::anxiety (rater1, rater2, rater3)
 
 inter-judge agreement
-  cohen's kappa (pairwise mean)   : 0.41  (moderate)
-  krippendorff's alpha            : 0.46
-  intraclass correlation (ICC2k)  : 0.55
-  exact-match agreement           : 0.40
+  cohen's kappa (pairwise mean)   : -0.02  (worse than chance)
+  krippendorff's alpha            :  0.17
+  fleiss' kappa                   : -0.04
+  intraclass correlation (ICC2k)  :  0.43
+  exact-match agreement           :  0.00
 
 per-judge bias (mean score)
-  gpt-4o-mini                     : 3.10
-  claude-3-5-sonnet-20240620      : 3.67
-  gpt-4o                          : 3.43
+  rater1                          :  3.15
+  rater2                          :  3.15
+  rater3                          :  2.30
 
 per-judge variance
-  gpt-4o-mini                     : 0.93
-  claude-3-5-sonnet-20240620      : 0.71
-  gpt-4o                          : 0.85
-
-top disagreement items
-  #14   stdev=1.41   gpt-4o-mini=2  claude=4  gpt-4o=3
-  #07   stdev=1.41   gpt-4o-mini=4  claude=2  gpt-4o=3
-  #22   stdev=1.15   gpt-4o-mini=3  claude=5  gpt-4o=3
-
+  rater1                          :  1.42
+  rater2                          :  1.24
+  rater3                          :  1.31
 ======================================================================
 ```
 
-Higher kappa / alpha / ICC means the judges are more aligned. Below 0.4 usually means the judges are basically guessing relative to each other.
+this is exactly the case the tool exists to catch. exact-match is zero (the three raters never once gave the same score) and pairwise kappa sits at chance, yet icc reads a moderate 0.43 and rater1 and rater2 share an identical 3.15 mean. anyone eyeballing the averages would call this panel roughly aligned. it is not. the per-item verdicts are noise, rater3 runs almost a full point low, and any ranking built on this panel would be unreliable. on a real eval that gap between a healthy-looking average and chance-level per-item agreement is the difference between a number you can ship and a number that is quietly lying to you.
 
-## Benchmark format
+reproduce it: load `irr::anxiety` (shipped with the R `irr` package), feed the three rater columns to `CalibrationReport.from_scores`, print the summary.
 
-A `Benchmark` is a JSONL file where each line is:
+## benchmark format
+
+a `Benchmark` is a jsonl file, one object per line:
 
 ```json
-{
-  "id": "001",
-  "prompt": "What is the capital of France?",
-  "candidate_response": "Paris is the capital of France."
-}
+{"id": "001", "prompt": "what is the capital of france?", "candidate_response": "paris is the capital of france."}
 ```
 
-`id` and `candidate_response` are required. `prompt` is optional (judges work fine on response-only rubrics like "is this output hostile?"). Anything else in the line is preserved as metadata.
+`id` and `candidate_response` are required. `prompt` is optional, since plenty of rubrics work on the response alone ("is this output hostile?"). anything else on the line is kept as metadata.
 
-## Supported providers
+## what this is not
 
-Anything `litellm` supports - OpenAI, Anthropic, Cohere, Mistral, Together, Groq, local vLLM endpoints, and so on. Set the relevant env vars (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, etc) before running.
+- not a stand-in for human ground truth. if you have gold labels, use them. this is for the common case where you do not.
+- not a "pick the best judge" button. it shows you the disagreement, you decide.
+- not a benchmark. bring your own items.
 
-## What this library is not
+## license
 
-- Not a replacement for human-labelled ground truth. If you have human labels, use them. This is for the common case where you don't.
-- Not an automatic "pick the best judge" tool. It surfaces disagreement; you decide what to do with the information.
-- Not a benchmark itself. Bring your own items.
-
-## License
-
-MIT. See `LICENSE`.
+MIT. see `LICENSE`.

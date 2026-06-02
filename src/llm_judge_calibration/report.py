@@ -12,6 +12,7 @@ from typing import Any
 from llm_judge_calibration.judges import JudgeScore
 from llm_judge_calibration.metrics import (
     exact_match_agreement,
+    fleiss_kappa,
     intraclass_correlation,
     krippendorffs_alpha,
     pairwise_kappa_mean,
@@ -44,6 +45,7 @@ class CalibrationReport:
 
     pairwise_kappa: float = float("nan")
     krippendorff_alpha: float = float("nan")
+    fleiss_kappa: float = float("nan")
     icc: float = float("nan")
     exact_match: float = float("nan")
 
@@ -91,10 +93,11 @@ class CalibrationReport:
         if len(usable_items) >= 1 and len(judges) >= 2:
             kappa = pairwise_kappa_mean(scores_by_judge)
             alpha = krippendorffs_alpha(scores_by_judge)
+            fleiss = fleiss_kappa(scores_by_judge)
             icc = intraclass_correlation(scores_by_judge)
             ema = exact_match_agreement(scores_by_judge)
         else:
-            kappa = alpha = icc = ema = float("nan")
+            kappa = alpha = fleiss = icc = ema = float("nan")
 
         top = _top_disagreement(usable_items, judges, score_grid, top_n)
 
@@ -104,6 +107,7 @@ class CalibrationReport:
             rubric=rubric,
             pairwise_kappa=kappa,
             krippendorff_alpha=alpha,
+            fleiss_kappa=fleiss,
             icc=icc,
             exact_match=ema,
             per_judge=per_judge,
@@ -119,6 +123,7 @@ class CalibrationReport:
             "agreement": {
                 "pairwise_kappa": self.pairwise_kappa,
                 "krippendorff_alpha": self.krippendorff_alpha,
+                "fleiss_kappa": self.fleiss_kappa,
                 "icc": self.icc,
                 "exact_match": self.exact_match,
             },
@@ -194,6 +199,7 @@ def _format_summary(r: CalibrationReport) -> str:
     out.append("inter-judge agreement")
     out.append(f"  cohen's kappa (pairwise mean)   : {_fmt(r.pairwise_kappa)}  ({_label_kappa(r.pairwise_kappa)})")
     out.append(f"  krippendorff's alpha            : {_fmt(r.krippendorff_alpha)}")
+    out.append(f"  fleiss' kappa                   : {_fmt(r.fleiss_kappa)}")
     out.append(f"  intraclass correlation (ICC2k)  : {_fmt(r.icc)}")
     out.append(f"  exact-match agreement           : {_fmt(r.exact_match)}")
     out.append("")

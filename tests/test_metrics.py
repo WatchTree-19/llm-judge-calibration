@@ -5,6 +5,7 @@ import math
 from llm_judge_calibration.metrics import (
     cohens_kappa,
     exact_match_agreement,
+    fleiss_kappa,
     intraclass_correlation,
     krippendorffs_alpha,
     pairwise_kappa_mean,
@@ -116,3 +117,46 @@ def test_metrics_handle_empty_input():
     assert math.isnan(cohens_kappa([], []))
     assert math.isnan(pairwise_kappa_mean({"only": [1, 2, 3]}))
     assert math.isnan(exact_match_agreement({"only": [1, 2, 3]}))
+
+
+def test_fleiss_perfect_agreement():
+    # All three raters score identically on every item -> kappa == 1.
+    scores = {
+        "j1": [1, 2, 3, 4, 5],
+        "j2": [1, 2, 3, 4, 5],
+        "j3": [1, 2, 3, 4, 5],
+    }
+    assert fleiss_kappa(scores) == 1.0
+
+
+def test_fleiss_chance_level_is_near_zero():
+    # Two raters, two categories, agreement equal to the chance baseline.
+    # Both raters use each category exactly half the time and overlap by chance.
+    scores = {
+        "j1": [1, 1, 2, 2, 1, 1, 2, 2],
+        "j2": [1, 2, 1, 2, 1, 2, 1, 2],
+    }
+    k = fleiss_kappa(scores)
+    # Observed and expected agreement are both 0.5 here -> kappa == 0.
+    assert abs(k) < 1e-9
+
+
+def test_fleiss_partial_agreement_in_unit_range():
+    # Three raters with one disagreement on a single item -> kappa in (0, 1).
+    scores = {
+        "j1": [1, 2, 3, 4, 5],
+        "j2": [1, 2, 3, 4, 5],
+        "j3": [1, 2, 4, 4, 5],
+    }
+    k = fleiss_kappa(scores)
+    assert 0.5 < k < 1.0
+
+
+def test_fleiss_single_category_returns_one():
+    # All ratings collapse into a single category -> by convention perfect.
+    scores = {"j1": [3, 3, 3], "j2": [3, 3, 3]}
+    assert fleiss_kappa(scores) == 1.0
+
+
+def test_fleiss_handles_too_few_judges():
+    assert math.isnan(fleiss_kappa({"only": [1, 2, 3]}))

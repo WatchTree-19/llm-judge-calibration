@@ -1,5 +1,5 @@
 """Inter-rater agreement metrics: Cohen's kappa, Krippendorff's alpha,
-intraclass correlation, exact-match agreement."""
+Fleiss' kappa, intraclass correlation, exact-match agreement."""
 
 from __future__ import annotations
 
@@ -139,6 +139,59 @@ def _delta_matrix(categories: list[int], level: str) -> np.ndarray:
             for j in range(n):
                 delta[i, j] = (categories[i] - categories[j]) ** 2
     return delta
+
+
+def fleiss_kappa(scores_by_judge: dict[str, Sequence[int]]) -> float:
+    """Fleiss' kappa for `n_judges` rating `n_items` into K nominal categories.
+
+    Treats categories as nominal (Fleiss' original definition). For ordinal-level
+    agreement on the same data, use `krippendorffs_alpha(..., level="ordinal")`.
+
+    P_o = (1 / (N * n * (n - 1))) * sum_i [(sum_j n_ij^2) - n]
+    P_e = sum_j p_j^2,  where p_j is the global proportion of ratings in category j
+    kappa = (P_o - P_e) / (1 - P_e)
+
+    Where N = number of items, n = raters per item (constant here), n_ij = number of
+    raters assigning item i to category j.
+    """
+    judges = list(scores_by_judge.keys())
+    if len(judges) < 2:
+        return float("nan")
+    matrix = np.array([scores_by_judge[j] for j in judges], dtype=int)  # (n_raters, N)
+    n_raters, n_items = matrix.shape
+    if n_items == 0 or n_raters < 2:
+        return float("nan")
+
+    categories = sorted(set(matrix.flatten().tolist()))
+    cat_index = {c: i for i, c in enumerate(categories)}
+    n_cats = len(categories)
+    if n_cats == 0:
+        return float("nan")
+
+    # n_ij counts: rows = items, cols = categories.
+    counts = np.zeros((n_items, n_cats), dtype=int)
+    for r in range(n_raters):
+        for i in range(n_items):
+            counts[i, cat_index[int(matrix[r, i])]] += 1
+
+    # P_o: mean agreement across items.
+    row_sums = counts.sum(axis=1)  # all equal n_raters, but compute defensively
+    # per-item agreement = (sum_j n_ij^2 - n) / (n * (n - 1))
+    per_item_p = (counts.astype(float) ** 2).sum(axis=1) - row_sums
+    denom = row_sums * (row_sums - 1)
+    # If any item has n=1 the denom is 0; the metric is undefined.
+    if np.any(denom == 0):
+        return float("nan")
+    p_o = float((per_item_p / denom).mean())
+
+    # P_e: chance agreement from marginal category proportions.
+    p_j = counts.sum(axis=0).astype(float) / counts.sum()
+    p_e = float((p_j ** 2).sum())
+
+    if p_e >= 1.0:
+        # All ratings collapsed into one category -> conventionally perfect.
+        return 1.0
+    return (p_o - p_e) / (1.0 - p_e)
 
 
 def intraclass_correlation(scores_by_judge: dict[str, Sequence[int]]) -> float:
